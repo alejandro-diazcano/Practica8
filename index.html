@@ -168,6 +168,13 @@
             heavy: { cost: 125, range: 140, fireRate: 70, damage: 90, color: '#ff00ff', innerColor: '#ffffff' }
         };
 
+        // Definición de estadísticas por tipo de enemigo
+        const enemyTypes = {
+            basic: { speed: 1.5, healthMult: 1, size: 10, color: '#ffffff', reward: 15 },
+            fast:  { speed: 2.5, healthMult: 0.6, size: 8, color: '#00ffff', reward: 10 },
+            tank:  { speed: 0.8, healthMult: 2.5, size: 14, color: '#ff00ff', reward: 30 }
+        };
+
         function selectTowerType(type) {
             selectedType = type;
             document.querySelectorAll('#controls button').forEach(btn => {
@@ -179,14 +186,18 @@
         }
 
         class Enemy {
-            constructor() {
+            constructor(type = 'basic') {
                 this.pathIndex = 0;
                 this.x = path[0].x;
                 this.y = path[0].y;
-                this.speed = 1.5;
-                this.health = 50 + (wave * 15); // Aumenta la vida de los enemigos por oleada
+                
+                const stats = enemyTypes[type];
+                this.speed = stats.speed;
+                this.health = (50 + (wave * 15)) * stats.healthMult;
                 this.maxHealth = this.health;
-                this.size = 10;
+                this.size = stats.size;
+                this.color = stats.color;
+                this.reward = stats.reward;
             }
 
             update() {
@@ -214,7 +225,7 @@
             }
 
             draw() {
-                ctx.fillStyle = '#ffffff';
+                ctx.fillStyle = this.color;
                 ctx.fillRect(this.x - this.size / 2, this.y - this.size / 2, this.size, this.size);
                 
                 // Barra de vida pequeña en estilo 8-bit
@@ -292,7 +303,7 @@
                 if (dist < this.speed) {
                     this.target.health -= this.damage;
                     if (this.target.health <= 0) {
-                        gold += 15;
+                        gold += this.target.reward;
                         document.getElementById('gold-display').innerText = gold;
                     }
                     this.destroyed = true;
@@ -370,11 +381,20 @@
             }
             ctx.stroke();
 
-            // Generar enemigos por oleada
+            // Generar enemigos por oleada de forma variada
             if (waveInProgress && enemiesSpawned < enemiesPerWave) {
                 spawnTimer++;
                 if (spawnTimer > 40) {
-                    enemies.push(new Enemy());
+                    let typeToSpawn = 'basic';
+                    const rand = Math.random();
+                    
+                    // A partir de la oleada 2 aparecen enemigos rápidos y tanques
+                    if (wave >= 2) {
+                        if (rand < 0.4) typeToSpawn = 'fast';
+                        else if (rand < 0.7) typeToSpawn = 'tank';
+                    }
+
+                    enemies.push(new Enemy(typeToSpawn));
                     enemiesSpawned++;
                     spawnTimer = 0;
                 }
