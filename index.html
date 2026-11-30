@@ -86,7 +86,7 @@
             color: var(--bg-color);
         }
 
-        #game-over-screen, #pause-screen {
+        #game-over-screen {
             position: absolute;
             top: 0;
             left: 0;
@@ -101,7 +101,7 @@
             display: none;
         }
 
-        #game-over-screen.active, #pause-screen.active {
+        #game-over-screen.active {
             display: flex;
         }
     </style>
@@ -124,11 +124,6 @@
             <button id="btn-rapid" onclick="selectTowerType('rapid')">Rápida (75G)</button>
             <button id="btn-heavy" onclick="selectTowerType('heavy')">Pesada (125G)</button>
             <button onclick="startNextWave()">Siguiente Oleada</button>
-            <button id="btn-pause" onclick="togglePause()">Pausa</button>
-        </div>
-
-        <div id="pause-screen">
-            <p>JUEGO PAUSADO</p>
         </div>
 
         <div id="game-over-screen">
@@ -146,7 +141,6 @@
         let gold = 100;
         let wave = 1;
         let gameOver = false;
-        let isPaused = false;
         let selectedType = 'basic';
 
         // Ruta que siguen los enemigos (puntos x, y)
@@ -182,22 +176,6 @@
                 }
             });
             document.getElementById(`btn-${type}`).classList.add('selected');
-        }
-
-        function togglePause() {
-            if (gameOver) return;
-            isPaused = !isPaused;
-            const pauseScreen = document.getElementById('pause-screen');
-            const pauseBtn = document.getElementById('btn-pause');
-
-            if (isPaused) {
-                pauseScreen.classList.add('active');
-                pauseBtn.innerText = 'Reanudar';
-            } else {
-                pauseScreen.classList.remove('active');
-                pauseBtn.innerText = 'Pausa';
-                gameLoop(); // Reanudar el bucle
-            }
         }
 
         class Enemy {
@@ -285,6 +263,7 @@
             }
 
             draw() {
+                // Dibujo de torre estilo pixel art cuadrado diferenciado por color
                 ctx.fillStyle = this.color;
                 ctx.fillRect(this.x - 12, this.y - 12, 24, 24);
                 ctx.fillStyle = this.innerColor;
@@ -332,7 +311,7 @@
 
         // Evento para colocar torres haciendo click
         canvas.addEventListener('click', (e) => {
-            if (gameOver || isPaused) return;
+            if (gameOver) return;
             const rect = canvas.getBoundingClientRect();
             const x = e.clientX - rect.left;
             const y = e.clientY - rect.top;
@@ -347,7 +326,7 @@
         });
 
         function startNextWave() {
-            if (waveInProgress || gameOver || isPaused) return;
+            if (waveInProgress || gameOver) return;
             waveInProgress = true;
             enemiesSpawned = 0;
         }
@@ -362,7 +341,6 @@
             gold = 100;
             wave = 1;
             gameOver = false;
-            isPaused = false;
             enemies = [];
             towers = [];
             projectiles = [];
@@ -372,13 +350,11 @@
             document.getElementById('gold-display').innerText = gold;
             document.getElementById('wave-display').innerText = wave;
             document.getElementById('game-over-screen').classList.remove('active');
-            document.getElementById('pause-screen').classList.remove('active');
-            document.getElementById('btn-pause').innerText = 'Pausa';
             gameLoop();
         }
 
         function gameLoop() {
-            if (gameOver || isPaused) return;
+            if (gameOver) return;
 
             // Limpiar pantalla
             ctx.fillStyle = '#000000';
