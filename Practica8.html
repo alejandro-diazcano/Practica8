@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tower Defense 8-Bit</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+        :root {
+            --bg-color: #000000;
+            --text-color: #ffffff;
+            --border-color: #ffffff;
+            --accent-color: #ffffff;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Press Start 2P', monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            image-rendering: pixelated;
+        }
+
+        h1 {
+            font-size: 16px;
+            margin-bottom: 10px;
+            text-align: center;
+            letter-spacing: 2px;
+        }
+
+        #game-container {
+            border: 4px solid var(--border-color);
+            padding: 10px;
+            background-color: var(--bg-color);
+            position: relative;
+        }
+
+        canvas {
+            background-color: #000000;
+            border: 2px solid var(--border-color);
+            display: block;
+            cursor: crosshair;
+        }
+
+        #ui {
+            display: flex;
+            justify-content: space-between;
+            width: 600px;
+            margin-bottom: 10px;
+            font-size: 10px;
+        }
+
+        #controls {
+            margin-top: 10px;
+            display: flex;
+            gap: 10px;
+        }
+
+        button {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            border: 2px solid var(--border-color);
+            font-family: 'Press Start 2P', monospace;
+            padding: 8px 12px;
+            font-size: 8px;
+            cursor: pointer;
+            text-transform: uppercase;
+        }
+
+        button:hover {
+            background-color: var(--text-color);
+            color: var(--bg-color);
+        }
+
+        #game-over-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            display: none;
+        }
+
+        #game-over-screen.active {
+            display: flex;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>TOWER DEFENSE 8-BIT</h1>
+
+    <div id="game-container">
+        <div id="ui">
+            <div>Vidas: <span id="lives-display">20</span></div>
+            <div>Oro: <span id="gold-display">100</span></div>
+            <div>Oleada: <span id="wave-display">1</span></div>
+        </div>
+
+        <canvas id="gameCanvas" width="600" height="400"></canvas>
+
+        <div id="controls">
+            <button id="tower-btn" onclick="selectTowerType()">Torre: 50G</button>
+            <button onclick="startNextWave()">Siguiente Oleada</button>
+        </div>
+
+        <div id="game-over-screen">
+            <p>¡FIN DEL JUEGO!</p>
+            <br>
+            <button id="restart-btn" onclick="restartGame()">Reiniciar</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let lives = 20;
+        let gold = 100;
+        let wave = 1;
+        let gameOver = false;
+
+        // Ruta que siguen los enemigos (puntos x, y)
+        const path = [
+            {x: 0, y: 100},
+            {x: 150, y: 100},
+            {x: 150, y: 300},
+            {x: 400, y: 300},
+            {x: 400, y: 100},
+            {x: 600, y: 100}
+        ];
+
+        let enemies = [];
+        let towers = [];
+        let projectiles = [];
+        let waveInProgress = false;
+        let enemiesSpawned = 0;
+        let enemiesPerWave = 10;
+        let spawnTimer = 0;
+
+        class Enemy {
+            constructor() {
+                this.pathIndex = 0;
+                this.x = path[0].x;
+                this.y = path[0].y;
+                this.speed = 1.5;
+                this.health = 50 + (wave * 10);
+                this.maxHealth = this.health;
+                this.size = 10;
+            }
+
+            update() {
+                const target = path[this.pathIndex + 1];
+                if (!target) return;
+
+                const dx = target.x - this.x;
+                const dy = target.y - this.y;
+                const dist = Math.hypot(dx, dy);
+
+                if (dist < this.speed) {
+                    this.x = target.x;
+                    this.y = target.y;
+                    this.pathIndex++;
+                    if (this.pathIndex >= path.length - 1) {
+                        lives--;
+                        document.getElementById('lives-display').innerText = lives;
+                        this.reachedEnd = true;
+                        if (lives <= 0) triggerGameOver();
+                    }
+                } else {
+                    this.x += (dx / dist) * this.speed;
+                    this.y += (dy / dist) * this.speed;
+                }
+            }
+
+            draw() {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(this.x - this.size / 2, this.y - this.size / 2, this.size, this.size);
+                
+                // Barra de vida pequeña en estilo 8-bit
+                ctx.fillStyle = '#555555';
+                ctx.fillRect(this.x - 10, this.y - 15, 20, 3);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(this.x - 10, this.y - 15, (this.health / this.maxHealth) * 20, 3);
+            }
+        }
+
+        class Tower {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.range = 100;
+                this.cooldown = 0;
+                this.fireRate = 30; // fotogramas entre disparos
+                this.cost = 50;
+            }
+
+            update() {
+                if (this.cooldown > 0) this.cooldown--;
+
+                if (this.cooldown === 0) {
+                    let target = null;
+                    let minDist = Infinity;
+
+                    for (let enemy of enemies) {
+                        const dist = Math.hypot(enemy.x - this.x, enemy.y - this.y);
+                        if (dist < this.range && dist < minDist) {
+                            minDist = dist;
+                            target = enemy;
+                        }
+                    }
+
+                    if (target) {
+                        projectiles.push(new Projectile(this.x, this.y, target));
+                        this.cooldown = this.fireRate;
+                    }
+                }
+            }
+
+            draw() {
+                // Dibujo de torre estilo pixel art cuadrado
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(this.x - 12, this.y - 12, 24, 24);
+                ctx.fillStyle = '#000000';
+                ctx.fillRect(this.x - 6, this.y - 6, 12, 12);
+            }
+        }
+
+        class Projectile {
+            constructor(x, y, target) {
+                this.x = x;
+                this.y = y;
+                this.target = target;
+                this.speed = 5;
+            }
+
+            update() {
+                if (!this.target || this.target.health <= 0) {
+                    this.destroyed = true;
+                    return;
+                }
+
+                const dx = this.target.x - this.x;
+                const dy = this.target.y - this.y;
+                const dist = Math.hypot(dx, dy);
+
+                if (dist < this.speed) {
+                    this.target.health -= 25;
+                    if (this.target.health <= 0) {
+                        gold += 15;
+                        document.getElementById('gold-display').innerText = gold;
+                    }
+                    this.destroyed = true;
+                } else {
+                    this.x += (dx / dist) * this.speed;
+                    this.y += (dy / dist) * this.speed;
+                }
+            }
+
+            draw() {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(this.x - 2, this.y - 2, 4, 4);
+            }
+        }
+
+        // Evento para colocar torres haciendo click
+        canvas.addEventListener('click', (e) => {
+            if (gameOver) return;
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+
+            if (gold >= 50) {
+                towers.push(new Tower(x, y));
+                gold -= 50;
+                document.getElementById('gold-display').innerText = gold;
+            }
+        });
+
+        function startNextWave() {
+            if (waveInProgress || gameOver) return;
+            waveInProgress = true;
+            enemiesSpawned = 0;
+        }
+
+        function triggerGameOver() {
+            gameOver = true;
+            document.getElementById('game-over-screen').classList.add('active');
+        }
+
+        function restartGame() {
+            lives = 20;
+            gold = 100;
+            wave = 1;
+            gameOver = false;
+            enemies = [];
+            towers = [];
+            projectiles = [];
+            waveInProgress = false;
+            enemiesSpawned = 0;
+            document.getElementById('lives-display').innerText = lives;
+            document.getElementById('gold-display').innerText = gold;
+            document.getElementById('wave-display').innerText = wave;
+            document.getElementById('game-over-screen').classList.remove('active');
+            loop();
+        }
+
+        function gameLoop() {
+            if (gameOver) return;
+
+            // Limpiar pantalla
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Dibujar ruta
+            ctx.strokeStyle = '#333333';
+            ctx.lineWidth = 20;
+            ctx.beginPath();
+            ctx.moveTo(path[0].x, path[0].y);
+            for (let i = 1; i < path.length; i++) {
+                ctx.lineTo(path[i].x, path[i].y);
+            }
+            ctx.stroke();
+
+            // Generar enemigos por oleada
+            if (waveInProgress && enemiesSpawned < enemiesPerWave) {
+                spawnTimer++;
+                if (spawnTimer > 40) {
+                    enemies.push(new Enemy());
+                    enemiesSpawned++;
+                    spawnTimer = 0;
+                }
+            }
+
+            // Actualizar y dibujar enemigos
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                let enemy = enemies[i];
+                enemy.update();
+                if (enemy.health <= 0 || enemy.reachedEnd) {
+                    enemies.splice(i, 1);
+                } else {
+                    enemy.draw();
+                }
+            }
+
+            // Comprobar fin de oleada
+            if (waveInProgress && enemiesSpawned >= enemiesPerWave && enemies.length === 0) {
+                waveInProgress = false;
+                wave++;
+                enemiesPerWave += 5;
+                document.getElementById('wave-display').innerText = wave;
+            }
+
+            // Actualizar y dibujar torres
+            for (let tower of towers) {
+                tower.update();
+                tower.draw();
+            }
+
+            // Actualizar y dibujar proyectiles
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                let p = projectiles[i];
+                p.update();
+                if (p.destroyed) {
+                    projectiles.splice(i, 1);
+                } else {
+                    p.draw();
+                }
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Iniciar el bucle de juego
+        gameLoop();
+    </script>
+</body>
+</html>
