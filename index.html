@@ -60,7 +60,9 @@
         #controls {
             margin-top: 10px;
             display: flex;
-            gap: 10px;
+            gap: 5px;
+            flex-wrap: wrap;
+            justify-content: center;
         }
 
         button {
@@ -68,13 +70,18 @@
             color: var(--text-color);
             border: 2px solid var(--border-color);
             font-family: 'Press Start 2P', monospace;
-            padding: 8px 12px;
-            font-size: 8px;
+            padding: 8px 10px;
+            font-size: 7px;
             cursor: pointer;
             text-transform: uppercase;
         }
 
         button:hover {
+            background-color: var(--text-color);
+            color: var(--bg-color);
+        }
+
+        button.selected {
             background-color: var(--text-color);
             color: var(--bg-color);
         }
@@ -113,7 +120,9 @@
         <canvas id="gameCanvas" width="600" height="400"></canvas>
 
         <div id="controls">
-            <button id="tower-btn" onclick="selectTowerType()">Torre: 50G</button>
+            <button id="btn-basic" class="selected" onclick="selectTowerType('basic')">Básica (50G)</button>
+            <button id="btn-rapid" onclick="selectTowerType('rapid')">Rápida (75G)</button>
+            <button id="btn-heavy" onclick="selectTowerType('heavy')">Pesada (125G)</button>
             <button onclick="startNextWave()">Siguiente Oleada</button>
         </div>
 
@@ -132,6 +141,7 @@
         let gold = 100;
         let wave = 1;
         let gameOver = false;
+        let selectedType = 'basic';
 
         // Ruta que siguen los enemigos (puntos x, y)
         const path = [
@@ -150,6 +160,23 @@
         let enemiesSpawned = 0;
         let enemiesPerWave = 10;
         let spawnTimer = 0;
+
+        // Definición de estadísticas por tipo de torre
+        const towerTypes = {
+            basic: { cost: 50, range: 100, fireRate: 30, damage: 25, color: '#ffffff', innerColor: '#000000' },
+            rapid: { cost: 75, range: 80, fireRate: 10, damage: 8, color: '#00ffff', innerColor: '#ffffff' },
+            heavy: { cost: 125, range: 140, fireRate: 70, damage: 90, color: '#ff00ff', innerColor: '#ffffff' }
+        };
+
+        function selectTowerType(type) {
+            selectedType = type;
+            document.querySelectorAll('#controls button').forEach(btn => {
+                if(btn.getAttribute('onclick')?.includes('selectTowerType')) {
+                    btn.classList.remove('selected');
+                }
+            });
+            document.getElementById(`btn-${type}`).classList.add('selected');
+        }
 
         class Enemy {
             constructor() {
@@ -199,13 +226,18 @@
         }
 
         class Tower {
-            constructor(x, y) {
+            constructor(x, y, type) {
                 this.x = x;
                 this.y = y;
-                this.range = 100;
+                this.type = type;
+                const stats = towerTypes[type];
+                this.range = stats.range;
+                this.fireRate = stats.fireRate;
+                this.damage = stats.damage;
+                this.cost = stats.cost;
+                this.color = stats.color;
+                this.innerColor = stats.innerColor;
                 this.cooldown = 0;
-                this.fireRate = 30; // fotogramas entre disparos
-                this.cost = 50;
             }
 
             update() {
@@ -224,27 +256,28 @@
                     }
 
                     if (target) {
-                        projectiles.push(new Projectile(this.x, this.y, target));
+                        projectiles.push(new Projectile(this.x, this.y, target, this.damage));
                         this.cooldown = this.fireRate;
                     }
                 }
             }
 
             draw() {
-                // Dibujo de torre estilo pixel art cuadrado
-                ctx.fillStyle = '#ffffff';
+                // Dibujo de torre estilo pixel art cuadrado diferenciado por color
+                ctx.fillStyle = this.color;
                 ctx.fillRect(this.x - 12, this.y - 12, 24, 24);
-                ctx.fillStyle = '#000000';
+                ctx.fillStyle = this.innerColor;
                 ctx.fillRect(this.x - 6, this.y - 6, 12, 12);
             }
         }
 
         class Projectile {
-            constructor(x, y, target) {
+            constructor(x, y, target, damage) {
                 this.x = x;
                 this.y = y;
                 this.target = target;
-                this.speed = 5;
+                this.damage = damage;
+                this.speed = 6;
             }
 
             update() {
@@ -258,7 +291,7 @@
                 const dist = Math.hypot(dx, dy);
 
                 if (dist < this.speed) {
-                    this.target.health -= 25;
+                    this.target.health -= this.damage;
                     if (this.target.health <= 0) {
                         gold += 15;
                         document.getElementById('gold-display').innerText = gold;
@@ -283,9 +316,11 @@
             const x = e.clientX - rect.left;
             const y = e.clientY - rect.top;
 
-            if (gold >= 50) {
-                towers.push(new Tower(x, y));
-                gold -= 50;
+            const currentCost = towerTypes[selectedType].cost;
+
+            if (gold >= currentCost) {
+                towers.push(new Tower(x, y, selectedType));
+                gold -= currentCost;
                 document.getElementById('gold-display').innerText = gold;
             }
         });
@@ -315,7 +350,7 @@
             document.getElementById('gold-display').innerText = gold;
             document.getElementById('wave-display').innerText = wave;
             document.getElementById('game-over-screen').classList.remove('active');
-            loop();
+            gameLoop();
         }
 
         function gameLoop() {
