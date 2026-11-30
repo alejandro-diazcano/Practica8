@@ -184,7 +184,7 @@
                 this.x = path[0].x;
                 this.y = path[0].y;
                 this.speed = 1.5;
-                this.health = 50 + (wave * 10);
+                this.health = 50 + (wave * 15); // Aumenta la vida de los enemigos por oleada
                 this.maxHealth = this.health;
                 this.size = 10;
             }
@@ -263,7 +263,6 @@
             }
 
             draw() {
-                // Dibujo de torre estilo pixel art cuadrado diferenciado por color
                 ctx.fillStyle = this.color;
                 ctx.fillRect(this.x - 12, this.y - 12, 24, 24);
                 ctx.fillStyle = this.innerColor;
@@ -346,6 +345,7 @@
             projectiles = [];
             waveInProgress = false;
             enemiesSpawned = 0;
+            enemiesPerWave = 10;
             document.getElementById('lives-display').innerText = lives;
             document.getElementById('gold-display').innerText = gold;
             document.getElementById('wave-display').innerText = wave;
@@ -395,7 +395,7 @@
             if (waveInProgress && enemiesSpawned >= enemiesPerWave && enemies.length === 0) {
                 waveInProgress = false;
                 wave++;
-                enemiesPerWave += 5;
+                enemiesPerWave += 4; // Aumenta la cantidad de enemigos en cada nueva oleada
                 document.getElementById('wave-display').innerText = wave;
             }
 
